@@ -105,10 +105,28 @@ sudo upsentry test online        # ... and a "power restored" one
 sudo upsentry simulate-shutdown  # dry-run the shutdown hook (does NOT halt)
 sudo upsentry stats              # outage history & totals
 sudo upsentry log 50             # last 50 log lines
+sudo upsentry broadcast off      # mute on-screen outage messages (see below)
 ```
 
 > `sudo` is needed because the config file holding your credentials is
 > readable by root only — by design.
+
+### 🔕 Mute on-screen messages
+
+UPSentry can put two kinds of message **on your terminals**: NUT's own
+`WALL` broadcasts (e.g. `UPS … is unavailable`, which repeats while the NUT
+master is unreachable) and the optional tmux "save your work" warning. Silence
+or restore **both** at once — no config edit, no reinstall:
+
+```bash
+sudo upsentry broadcast off      # mute: strip WALL from upsmon + mute tmux warning
+sudo upsentry broadcast on       # unmute: restore WALL + tmux warning
+sudo upsentry broadcast status   # show the current state
+```
+
+Notifiers (SMS, Telegram, webhook) are **never** affected — they keep firing
+on every event. `off` reloads upsmon immediately and writes a flag at
+`$STATE_DIR/broadcast.disabled`, so it survives reboots until you turn it back on.
 
 ## ⚙️ Configuration
 

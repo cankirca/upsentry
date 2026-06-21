@@ -59,6 +59,12 @@ DATE_FORMAT="%d.%m.%Y %H:%M:%S"
 # panes that run an AI coding agent (Claude Code, aider, …) so
 # the agent saves its state before a possible shutdown.
 # Panes that do NOT match the pattern are never touched.
+#
+# Tip: temporarily mute/unmute ALL on-screen messages (this warning
+# plus NUT's terminal WALL broadcasts) without editing this file:
+#     sudo upsentry broadcast off     # mute
+#     sudo upsentry broadcast on      # unmute
+#     sudo upsentry broadcast status
 # ------------------------------------------------------------
 SESSION_NOTIFY_ENABLED="no"
 SESSION_USER=""                # user owning the tmux server, e.g. devuser
