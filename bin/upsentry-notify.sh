@@ -130,7 +130,10 @@ fi
 # ONBATT only: best-effort warning to matching tmux sessions.
 # Runs as SESSION_USER; config values are passed via env so the
 # credential-holding config never needs to be readable by that user.
-if [ "$EVENT" = "ONBATT" ] && [ "${SESSION_NOTIFY_ENABLED:-no}" = "yes" ] && [ -n "$SESSION_USER" ]; then
+# `upsentry broadcast off` creates $STATE_DIR/broadcast.disabled to mute this.
+if [ "$EVENT" = "ONBATT" ] && [ -f "$STATE_DIR/broadcast.disabled" ]; then
+    log "on-screen session warning muted by 'upsentry broadcast off'"
+elif [ "$EVENT" = "ONBATT" ] && [ "${SESSION_NOTIFY_ENABLED:-no}" = "yes" ] && [ -n "$SESSION_USER" ]; then
     if [ -x "$LIB_DIR/bin/upsentry-sessions.sh" ]; then
         sudo -u "$SESSION_USER" env \
             UPSENTRY_PATTERN="${SESSION_PROCESS_PATTERN:-claude}" \

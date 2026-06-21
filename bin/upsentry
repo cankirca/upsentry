@@ -8,6 +8,9 @@
 #   upsentry log [N]             show last N log lines (default 20)
 #   upsentry stats               outage history & totals
 #   upsentry simulate-shutdown   dry-run the shutdown hook (no halt)
+#   upsentry broadcast on|off|status
+#                                mute/unmute on-screen outage messages
+#                                (terminal WALL + tmux session warning)
 #   upsentry version
 #
 # Part of UPSentry — https://github.com/cankirca/upsentry
@@ -20,6 +23,25 @@ die() { echo "upsentry: $*" >&2; exit 1; }
 
 # shellcheck source=/dev/null
 need_config() { [ -r "$CONFIG" ] || die "config not readable: $CONFIG (run as root?)"; . "$CONFIG"; }
+
+# Rewrite the NOTIFYFLAG block in upsmon.conf and reload upsmon, preserving the
+# file's owner/mode.  $1 = upsmon.conf path, $2 = '|'-separated "EVENT FLAGS".
+bcast_apply_flags() {
+    local conf="$1" list="$2" tmp line
+    [ -w "$conf" ] || { echo "note: $conf not writable — terminal WALL left unchanged"; return 0; }
+    tmp="$(mktemp)" || return 1
+    grep -vE '^[[:space:]]*NOTIFYFLAG[[:space:]]|upsentry-broadcast-managed' "$conf" > "$tmp"
+    {
+        printf '\n# >>> upsentry-broadcast-managed (edited by '\''upsentry broadcast'\'') >>>\n'
+        printf '%s\n' "$list" | tr '|' '\n' | while IFS= read -r line; do
+            [ -n "$line" ] && printf 'NOTIFYFLAG %s\n' "$line"
+        done
+        printf '# <<< upsentry-broadcast-managed <<<\n'
+    } >> "$tmp"
+    cat "$tmp" > "$conf"          # cat (not mv) keeps the original owner/mode
+    rm -f "$tmp"
+    upsmon -c reload >/dev/null 2>&1 || systemctl restart nut-monitor.service >/dev/null 2>&1 || true
+}
 
 cmd="${1:-help}"
 case "$cmd" in
@@ -75,10 +97,42 @@ case "$cmd" in
         [ "$(id -u)" -eq 0 ] || die "run as root: sudo upsentry simulate-shutdown"
         UPSENTRY_DRY_RUN=1 "$LIB_DIR/bin/upsentry-shutdown.sh"
         ;;
+    broadcast)
+        [ "$(id -u)" -eq 0 ] || die "run as root: sudo upsentry broadcast {on|off|status}"
+        need_config
+        bcast_conf="${UPSENTRY_UPSMON_CONF:-/etc/nut/upsmon.conf}"
+        bcast_flag="${STATE_DIR:-/var/lib/upsentry}/broadcast.disabled"
+        # EXEC stays on the power events so notifiers (SMS, Telegram, …) always fire.
+        bcast_off="ONLINE SYSLOG+EXEC|ONBATT SYSLOG+EXEC|LOWBATT SYSLOG+EXEC|FSD SYSLOG+EXEC|COMMBAD SYSLOG|COMMOK SYSLOG|SHUTDOWN SYSLOG|NOCOMM SYSLOG|NOPARENT SYSLOG|REPLBATT SYSLOG|NOTCONFIGURED SYSLOG"
+        bcast_on="ONLINE SYSLOG+WALL+EXEC|ONBATT SYSLOG+WALL+EXEC|LOWBATT SYSLOG+WALL+EXEC|FSD SYSLOG+WALL+EXEC|COMMBAD SYSLOG+WALL|COMMOK SYSLOG+WALL|SHUTDOWN SYSLOG+WALL|NOCOMM SYSLOG+WALL|NOPARENT SYSLOG+WALL|REPLBATT SYSLOG+WALL|NOTCONFIGURED SYSLOG+WALL"
+        case "${2:-status}" in
+            off|disable|mute)
+                mkdir -p "$(dirname "$bcast_flag")" 2>/dev/null
+                : > "$bcast_flag"
+                bcast_apply_flags "$bcast_conf" "$bcast_off"
+                echo "on-screen broadcast: OFF (terminal WALL stripped + tmux warning muted; notifiers still active)"
+                ;;
+            on|enable|unmute)
+                rm -f "$bcast_flag"
+                bcast_apply_flags "$bcast_conf" "$bcast_on"
+                echo "on-screen broadcast: ON (terminal WALL restored + tmux warning enabled)"
+                ;;
+            status)
+                grep -qE '^[[:space:]]*NOTIFYFLAG.*WALL' "$bcast_conf" 2>/dev/null \
+                    && echo "terminal WALL : ON" || echo "terminal WALL : OFF"
+                [ -f "$bcast_flag" ] \
+                    && echo "tmux warning  : muted" \
+                    || echo "tmux warning  : enabled (follows SESSION_NOTIFY_ENABLED)"
+                ;;
+            *)
+                die "usage: upsentry broadcast {on|off|status}"
+                ;;
+        esac
+        ;;
     version)
         echo "UPSentry $VERSION"
         ;;
     help|--help|-h|*)
-        sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
         ;;
 esac

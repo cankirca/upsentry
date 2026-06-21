@@ -231,6 +231,13 @@ NOTIFYFLAG FSD     SYSLOG+EXEC
 NOTIFYFLAG COMMBAD SYSLOG
 NOTIFYFLAG COMMOK  SYSLOG
 NOTIFYFLAG SHUTDOWN SYSLOG
+# Explicitly silence the comm-loss / misc events: upsmon defaults these to
+# SYSLOG+WALL, which broadcasts "UPS ... is unavailable" to every terminal
+# whenever the NUT master is unreachable.  Manage them via 'upsentry broadcast'.
+NOTIFYFLAG NOCOMM  SYSLOG
+NOTIFYFLAG NOPARENT SYSLOG
+NOTIFYFLAG REPLBATT SYSLOG
+NOTIFYFLAG NOTCONFIGURED SYSLOG
 
 POLLFREQ 5
 POLLFREQALERT 5
